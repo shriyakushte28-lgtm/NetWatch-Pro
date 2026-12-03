@@ -2,3 +2,4 @@ scapy
 pandas
 streamlit
 plotly
+pytest
