@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 
 from core.packet_analyzer import analyze_pcap
+from core.network_scanner import scan_network, scan_device_ports
 
 st.set_page_config(
     page_title="NetWatch Pro",
@@ -19,6 +20,12 @@ uploaded_file = st.file_uploader(
     "Upload a PCAP file",
     type=["pcap", "pcapng"]
 )
+
+if "discovered_devices" not in st.session_state:
+    st.session_state["discovered_devices"] = []
+
+if "port_results" not in st.session_state:
+    st.session_state["port_results"] = None
 
 if uploaded_file is not None:
 
@@ -97,3 +104,109 @@ else:
     st.info("Upload a PCAP file to begin network traffic analysis.")
 
     st.metric("Packets Analyzed", 0)
+
+
+st.divider()
+
+st.header("Network Discovery & Scanning")
+
+st.write("Discover devices on your authorized private network.")
+
+target_network = st.text_input(
+    "Authorized network range",
+    value="192.168.0.0/24"
+)
+
+if st.button("Start Network Discovery"):
+
+    try:
+        with st.spinner("Discovering network devices..."):
+            devices = scan_network(target_network)
+
+        st.session_state["discovered_devices"] = devices
+
+        st.session_state["port_results"] = None
+
+        st.success(f"Discovered {len(devices)} devices.")
+
+    except Exception as error:
+        st.error(f"Network scan failed: {error}")
+
+
+devices = st.session_state.get("discovered_devices", [])
+
+if devices:
+
+    st.subheader("Discovered Devices")
+
+    device_df = pd.DataFrame(devices)
+
+    st.dataframe(
+        device_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # Initially restrict port scanning to your own laptop
+authorized_devices = [
+    device["ip_address"]
+    for device in devices
+    if device["ip_address"] == "192.168.0.107"
+]
+
+if authorized_devices:
+
+    selected_ip = st.selectbox(
+        "Select authorized device",
+        options=authorized_devices
+    )
+
+    if st.button("Scan Selected Device Ports"):
+
+        try:
+            with st.spinner(f"Scanning {selected_ip}..."):
+                ports = scan_device_ports(selected_ip)
+
+            st.session_state["port_results"] = ports
+
+            st.success("Port scan completed.")
+
+        except Exception as error:
+            st.error(f"Port scan failed: {error}")
+
+else:
+    st.warning(
+        "Your laptop was not discovered. "
+        "Port scanning is disabled."
+    )
+
+    if st.button("Scan Selected Device Ports"):
+
+        try:
+            with st.spinner(f"Scanning {selected_ip}..."):
+                ports = scan_device_ports(selected_ip)
+
+            st.session_state["port_results"] = ports
+
+            st.success("Port scan completed.")
+
+        except Exception as error:
+            st.error(f"Port scan failed: {error}")
+
+
+ports = st.session_state.get("port_results", [])
+
+if ports:
+    st.subheader("Open Ports & Services")
+
+    port_df = pd.DataFrame(ports)
+
+    st.dataframe(
+        port_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+elif st.session_state.get("port_results") == []:
+    st.info("No open ports were found in the selected scan.")
+
