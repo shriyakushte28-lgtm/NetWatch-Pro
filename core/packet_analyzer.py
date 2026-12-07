@@ -17,6 +17,7 @@ def analyze_pcap(file_bytes):
             destination_ip = None
             source_port = None
             destination_port = None
+            tcp_flags = None
 
             if IP in packet:
                 source_ip = packet[IP].src
@@ -30,6 +31,7 @@ def analyze_pcap(file_bytes):
                 protocol = "TCP"
                 source_port = packet[TCP].sport
                 destination_port = packet[TCP].dport
+                tcp_flags = str(packet[TCP].flags)
 
             elif UDP in packet:
                 protocol = "UDP"
@@ -73,6 +75,7 @@ def analyze_pcap(file_bytes):
                 "source_port": source_port,
                 "destination_port": destination_port,
                 "packet_size": len(packet),
+                "tcp_flags": tcp_flags,
                 "dns_query": dns_query
             })
 
