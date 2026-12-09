@@ -1,6 +1,7 @@
 
 import pandas as pd
-
+from detection.mitre_mapping import map_alerts_to_mitre
+from detection.baseline_detection import detect_baseline_anomalies
 
 def detect_port_scans(
     packets_df,
@@ -279,9 +280,16 @@ def run_all_detections(packets_df):
     connection_alerts = detect_unusual_connections(packets_df)
     all_alerts.extend(connection_alerts)
 
+    # 4. Statistical baseline anomaly detection
+    baseline_alerts = detect_baseline_anomalies(packets_df)
+    all_alerts.extend(baseline_alerts)
+
     # Add unique alert IDs
     for alert_number, alert in enumerate(all_alerts, start=1):
         alert["alert_id"] = f"NW-{alert_number:04d}"
+
+    # Add MITRE ATT&CK mappings
+    all_alerts = map_alerts_to_mitre(all_alerts)
 
     return all_alerts
 
