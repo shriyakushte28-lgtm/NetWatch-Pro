@@ -1,9 +1,20 @@
-
 import streamlit as st
 import pandas as pd
+import plotly.express as px
+import hashlib
+import json
 
 from core.packet_analyzer import analyze_pcap
 from core.network_scanner import scan_network, scan_device_ports
+from detection.detection_engine import run_all_detections
+from detection.risk_scoring import score_alerts
+from database.db import (
+    initialize_database,
+    save_analysis,
+    get_analysis_history,
+    get_analysis_alerts
+)
+from reports.pdf_report import create_pdf_report
 
 st.set_page_config(
     page_title="NetWatch Pro",
@@ -11,21 +22,147 @@ st.set_page_config(
     layout="wide"
 )
 
+initialize_database()
+
+
+# --------------------------------------------------
+# CUSTOM PINK THEME
+# --------------------------------------------------
+
+st.markdown("""
+<style>
+    /* Main application background */
+    .stApp {
+        background-color: #FFF7FB;
+        color: #831843;
+    }
+
+    /* Main headings */
+    h1, h2, h3 {
+        color: #831843 !important;
+    }
+
+    /* Metric cards */
+    [data-testid="stMetric"] {
+        background-color: #FCE7F3;
+        border: 1px solid #F9A8D4;
+        padding: 18px;
+        border-radius: 12px;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #BE185D;
+    }
+
+    /* Buttons */
+    .stButton > button {
+        background-color: #DB2777;
+        color: white;
+        border: none;
+        border-radius: 8px;
+    }
+
+    .stButton > button:hover {
+        background-color: #831843;
+        color: white;
+        border: none;
+    }
+
+    /* Expanders */
+    [data-testid="stExpander"] {
+        background-color: #FFF0F6;
+        border: 1px solid #F9A8D4;
+        border-radius: 10px;
+    }
+
+    /* Dataframes */
+    [data-testid="stDataFrame"] {
+        border: 1px solid #F9A8D4;
+        border-radius: 8px;
+    }
+
+    /* Download buttons */
+    .stDownloadButton > button {
+        background-color: #BE185D;
+        color: white;
+        border-radius: 8px;
+    }
+
+    /* Dividers */
+    hr {
+        border-color: #F9A8D4;
+    }
+
+    /* Severity cards */
+    .severity-card {
+        padding: 18px;
+        border-radius: 12px;
+        border: 1px solid;
+        margin-bottom: 10px;
+    }
+
+    .severity-card h4 {
+        margin: 0 0 10px 0;
+        font-size: 14px;
+    }
+
+    .severity-card p {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 700;
+    }
+
+    .severity-high {
+        background: #FEE2E2;
+        border-color: #F87171;
+        color: #991B1B;
+    }
+
+    .severity-medium {
+        background: #FEF3C7;
+        border-color: #FBBF24;
+        color: #92400E;
+    }
+
+    .severity-low {
+        background: #DCFCE7;
+        border-color: #86EFAC;
+        color: #166534;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# PAGE HEADER
+# --------------------------------------------------
+
 st.title("🛡️ NetWatch Pro")
 st.subheader("Network Intrusion and Anomaly Detection System")
 
-st.write("Network Traffic Analysis")
 
-uploaded_file = st.file_uploader(
-    "Upload a PCAP file",
-    type=["pcap", "pcapng"]
-)
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
 
 if "discovered_devices" not in st.session_state:
     st.session_state["discovered_devices"] = []
 
 if "port_results" not in st.session_state:
     st.session_state["port_results"] = None
+
+
+# --------------------------------------------------
+# NETWORK TRAFFIC ANALYSIS
+# --------------------------------------------------
+
+st.header("Network Traffic Analysis")
+
+uploaded_file = st.file_uploader(
+    "Upload a PCAP file",
+    type=["pcap", "pcapng"]
+)
+
 
 if uploaded_file is not None:
 
@@ -41,6 +178,26 @@ if uploaded_file is not None:
         else:
             st.success("PCAP analysis completed successfully!")
 
+            # Run detection engine
+            with st.spinner("Checking for suspicious activity..."):
+                alerts = run_all_detections(df)
+                alerts = score_alerts(alerts)
+
+            file_hash = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+
+            if "saved_analyses" not in st.session_state:
+                st.session_state.saved_analyses = set()
+
+            if file_hash not in st.session_state.saved_analyses:
+                save_analysis(
+                    file_name=uploaded_file.name,
+                    packet_count=len(df),
+                    alerts=alerts,
+                    file_hash=file_hash
+                )
+
+                st.session_state.saved_analyses.add(file_hash)
+
             # Dashboard metrics
             col1, col2, col3, col4 = st.columns(4)
 
@@ -53,21 +210,222 @@ if uploaded_file is not None:
                 "Unique Destination IPs",
                 df["destination_ip"].nunique()
             )
-            col4.metric(
-                "Protocols",
-                df["protocol"].nunique()
-            )
+            col4.metric("Security Alerts", len(alerts))
 
             st.divider()
 
-            # Protocol distribution
+            # --------------------------------------------------
+            # PROTOCOL DISTRIBUTION
+            # --------------------------------------------------
+
             st.subheader("Protocol Distribution")
 
-            protocol_counts = df["protocol"].value_counts()
+            protocol_counts = (
+                df["protocol"]
+                .value_counts()
+                .reset_index()
+            )
 
-            st.bar_chart(protocol_counts)
+            protocol_counts.columns = ["Protocol", "Packets"]
 
-            # Packet information
+            fig = px.bar(
+                protocol_counts,
+                x="Protocol",
+                y="Packets",
+                color="Protocol",
+                color_discrete_sequence=[
+                    "#DB2777",
+                    "#F9A8D4",
+                    "#831843"
+                ],
+                text="Packets",
+                title="Network Traffic by Protocol"
+            )
+
+            fig.update_layout(
+                plot_bgcolor="#FFF7FB",
+                paper_bgcolor="#FFF7FB",
+                font_color="#831843",
+                showlegend=False,
+                title_x=0.02
+            )
+
+            fig.update_traces(
+                textposition="outside",
+                marker_line_width=0
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
+
+            # --------------------------------------------------
+            # SECURITY ALERT OVERVIEW
+            # --------------------------------------------------
+
+            st.subheader("Security Alert Overview")
+
+            if alerts:
+                alert_df = pd.DataFrame(alerts)
+
+                high_count = (
+                    alert_df["severity"] == "High"
+                ).sum()
+
+                medium_count = (
+                    alert_df["severity"] == "Medium"
+                ).sum()
+
+                low_count = (
+                    alert_df["severity"] == "Low"
+                ).sum()
+
+                # Overall risk summary
+                total_risk_score = alert_df["risk_score"].sum()
+                average_risk_score = round(
+                    total_risk_score / len(alert_df), 2
+                )
+
+                risk_col1, risk_col2 = st.columns(2)
+                risk_col1.metric(
+                    "Average Risk Score",
+                    f"{average_risk_score}/100"
+                )
+                risk_col2.metric(
+                    "Total Risk Points",
+                    int(total_risk_score)
+                )
+
+                col1, col2, col3 = st.columns(3)
+
+                with col1:
+                    st.markdown(
+                        f"""
+                        <div class="severity-card severity-high">
+                            <h4>🔴 High Severity</h4>
+                            <p>{int(high_count)}</p>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+                with col2:
+                    st.markdown(
+                        f"""
+                        <div class="severity-card severity-medium">
+                            <h4>🟠 Medium Severity</h4>
+                            <p>{int(medium_count)}</p>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+                with col3:
+                    st.markdown(
+                        f"""
+                        <div class="severity-card severity-low">
+                            <h4>🟢 Low Severity</h4>
+                            <p>{int(low_count)}</p>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+                st.divider()
+
+                # --------------------------------------------------
+                # SECURITY ALERTS AND FILTER
+                # --------------------------------------------------
+
+                st.subheader("Security Alerts")
+
+                severity_options = [
+                    "All",
+                    "High",
+                    "Medium",
+                    "Low"
+                ]
+
+                selected_severity = st.selectbox(
+                    "Filter by severity",
+                    severity_options
+                )
+
+                filtered_alerts = alert_df.copy()
+
+                if selected_severity != "All":
+                    filtered_alerts = filtered_alerts[
+                        filtered_alerts["severity"] == selected_severity
+                    ]
+
+                # Display alert details
+                for _, alert in filtered_alerts.iterrows():
+
+                    severity = alert["severity"]
+
+                    severity_icon = {
+                        "High": "🔴",
+                        "Medium": "🟠",
+                        "Low": "🟢"
+                    }.get(severity, "⚪")
+
+                    with st.expander(
+                        f"{severity_icon} "
+                        f"{alert['alert_id']} | "
+                        f"{alert['alert_type']} | "
+                        f"{severity}"
+                    ):
+                        st.write("**Risk Score:**", f"{int(alert['risk_score'])}/100")
+                        st.write("**Risk Level:**", alert["risk_level"])
+                        st.write("**Source IP:**", alert["source_ip"])
+                        st.write(
+                            "**Destination IP:**",
+                            alert["destination_ip"]
+                        )
+                        st.write(
+                            "**Description:**",
+                            alert["description"]
+                        )
+
+                        st.write("**Evidence:**")
+                        st.json(alert["evidence"])
+
+                        # MITRE ATT&CK Mapping
+                        mitre_info = alert.get("mitre")
+
+                        if isinstance(mitre_info, dict):
+                            st.divider()
+                            st.markdown("### MITRE ATT&CK Mapping")
+
+                            st.write("**Tactic:**", mitre_info["tactic"])
+                            st.write("**Technique ID:**", mitre_info["technique_id"])
+                            st.write("**Technique Name:**", mitre_info["technique_name"])
+                            st.write("**Description:**", mitre_info["description"])
+
+                        else:
+                            st.caption("No MITRE ATT&CK mapping available for this alert.")
+
+                # Download security alerts
+                alert_csv = (
+                    alert_df.to_csv(index=False).encode("utf-8")
+                )
+
+                st.download_button(
+                    label="Download Security Alerts",
+                    data=alert_csv,
+                    file_name="netwatch_security_alerts.csv",
+                    mime="text/csv"
+                )
+
+            else:
+                st.success(
+                    "No suspicious activity detected by the configured rules."
+                )
+
+            st.divider()
+
+            # --------------------------------------------------
+            # PACKET DETAILS
+            # --------------------------------------------------
+
             st.subheader("Packet Details")
 
             st.dataframe(
@@ -76,16 +434,50 @@ if uploaded_file is not None:
                 hide_index=True
             )
 
-            # Source IP analysis
+            # --------------------------------------------------
+            # TOP SOURCE IP ADDRESSES
+            # --------------------------------------------------
+
             st.subheader("Top Source IP Addresses")
 
             source_counts = (
                 df["source_ip"]
                 .dropna()
                 .value_counts()
+                .head(10)
+                .reset_index()
             )
 
-            st.bar_chart(source_counts)
+            source_counts.columns = ["Source IP", "Packets"]
+
+            fig = px.bar(
+                source_counts,
+                x="Source IP",
+                y="Packets",
+                color="Packets",
+                color_continuous_scale=[
+                    "#FBCFE8",
+                    "#DB2777",
+                    "#831843"
+                ],
+                text="Packets",
+                title="Top 10 Traffic Sources"
+            )
+
+            fig.update_layout(
+                plot_bgcolor="#FFF7FB",
+                paper_bgcolor="#FFF7FB",
+                font_color="#831843",
+                coloraxis_showscale=False,
+                title_x=0.02
+            )
+
+            fig.update_traces(
+                textposition="outside",
+                marker_line_width=0
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
 
             # Download extracted packet data
             csv_data = df.to_csv(index=False).encode("utf-8")
@@ -102,15 +494,21 @@ if uploaded_file is not None:
 
 else:
     st.info("Upload a PCAP file to begin network traffic analysis.")
-
     st.metric("Packets Analyzed", 0)
 
 
 st.divider()
 
+
+# --------------------------------------------------
+# NETWORK DISCOVERY
+# --------------------------------------------------
+
 st.header("Network Discovery & Scanning")
 
-st.write("Discover devices on your authorized private network.")
+st.write(
+    "Discover devices on your authorized private network."
+)
 
 target_network = st.text_input(
     "Authorized network range",
@@ -124,7 +522,6 @@ if st.button("Start Network Discovery"):
             devices = scan_network(target_network)
 
         st.session_state["discovered_devices"] = devices
-
         st.session_state["port_results"] = None
 
         st.success(f"Discovered {len(devices)} devices.")
@@ -147,7 +544,9 @@ if devices:
         hide_index=True
     )
 
-    # Initially restrict port scanning to your own laptop
+
+# Initially restrict port scanning to your own laptop.
+# Update this IP only if your own laptop's authorized IP changes.
 authorized_devices = [
     device["ip_address"]
     for device in devices
@@ -180,19 +579,10 @@ else:
         "Port scanning is disabled."
     )
 
-    if st.button("Scan Selected Device Ports"):
 
-        try:
-            with st.spinner(f"Scanning {selected_ip}..."):
-                ports = scan_device_ports(selected_ip)
-
-            st.session_state["port_results"] = ports
-
-            st.success("Port scan completed.")
-
-        except Exception as error:
-            st.error(f"Port scan failed: {error}")
-
+# --------------------------------------------------
+# PORT SCAN RESULTS
+# --------------------------------------------------
 
 ports = st.session_state.get("port_results", [])
 
@@ -210,3 +600,113 @@ if ports:
 elif st.session_state.get("port_results") == []:
     st.info("No open ports were found in the selected scan.")
 
+
+st.divider()
+
+st.header("Analysis History")
+
+history = get_analysis_history()
+
+if history:
+    history_df = pd.DataFrame(history)
+
+    st.dataframe(
+        history_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    selected_run_id = st.selectbox(
+        "Select an Analysis ID",
+        options=[item["id"] for item in history],
+        format_func=lambda run_id: f"Analysis #{run_id}"
+    )
+
+    
+    if selected_run_id:
+        st.subheader(f"Alerts for Analysis #{selected_run_id}")
+
+        historical_alerts = get_analysis_alerts(selected_run_id)
+
+        if historical_alerts:
+            selected_analysis = next(
+                item for item in history
+                if item["id"] == selected_run_id
+            )
+
+            # PDF Report Download
+            pdf_report = create_pdf_report(
+                analysis=selected_analysis,
+                alerts=historical_alerts
+            )
+
+            st.download_button(
+                label="Download PDF Security Report",
+                data=pdf_report,
+                file_name=f"netwatch_security_report_{selected_run_id}.pdf",
+                mime="application/pdf",
+                key=f"pdf_report_{selected_run_id}"
+            )
+
+            # CSV Report Download
+            report_data = []
+
+            for alert in historical_alerts:
+                report_data.append({
+                    "analysis_id": selected_run_id,
+                    "file_name": selected_analysis["file_name"],
+                    "analyzed_at": selected_analysis["analyzed_at"],
+                    "packet_count": selected_analysis["packet_count"],
+                    "alert_id": alert["alert_id"],
+                    "alert_type": alert["alert_type"],
+                    "severity": alert["severity"],
+                    "risk_score": alert["risk_score"],
+                    "risk_level": alert["risk_level"],
+                    "source_ip": alert["source_ip"],
+                    "destination_ip": alert["destination_ip"],
+                    "description": alert["description"],
+                    "evidence": json.dumps(alert["evidence"])
+                })
+
+            report_df = pd.DataFrame(report_data)
+
+            st.download_button(
+                label="Download Historical Report",
+                data=report_df.to_csv(
+                    index=False
+                ).encode("utf-8-sig"),
+                file_name=f"netwatch_analysis_{selected_run_id}.csv",
+                mime="text/csv"
+            )
+
+            # Display Historical Alerts
+            for alert in historical_alerts:
+                with st.expander(
+                    f"{alert['alert_id']} - {alert['alert_type']}"
+                ):
+                    st.write("Severity:", alert["severity"])
+                    st.write("Risk Score:", alert["risk_score"])
+                    st.write("Risk Level:", alert["risk_level"])
+                    st.write("Source IP:", alert["source_ip"])
+                    st.write("Destination IP:", alert["destination_ip"])
+                    st.write("Description:", alert["description"])
+
+                    st.write("Evidence:")
+                    st.json(alert["evidence"])
+
+                    mitre_info = alert.get("mitre")
+
+                    if isinstance(mitre_info, dict):
+                        st.divider()
+                        st.markdown("### MITRE ATT&CK Mapping")
+
+                        st.write("**Tactic:**", mitre_info["tactic"])
+                        st.write("**Technique ID:**", mitre_info["technique_id"])
+                        st.write("**Technique Name:**", mitre_info["technique_name"])
+                        st.write("**Description:**", mitre_info["description"])
+
+                    else:
+                        st.caption("No MITRE ATT&CK mapping available.")
+
+        else:
+            st.info("No alerts found for this analysis.")

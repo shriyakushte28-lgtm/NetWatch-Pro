@@ -3,3 +3,4 @@ pandas
 streamlit
 plotly
 pytest
+reportlab==5.1.3

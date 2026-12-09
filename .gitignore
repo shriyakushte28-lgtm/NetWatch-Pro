@@ -6,3 +6,9 @@ data/*.db
 data/pcaps/
 data/exports/
 .env
+
+# Database
+database/*.db
+
+# Generated test reports
+test_*.pdf
