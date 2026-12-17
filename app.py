@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
+import math
 import hashlib
 import json
 
@@ -561,6 +563,357 @@ if uploaded_file is not None:
             )
 
             st.plotly_chart(fig, use_container_width=True)
+
+
+            # --------------------------------------------------
+            # TOP DESTINATION IP ADDRESSES
+            # --------------------------------------------------
+
+            st.subheader("Top Destination IP Addresses")
+
+            destination_counts = (
+                df["destination_ip"]
+                .dropna()
+                .value_counts()
+                .head(10)
+                .reset_index()
+            )
+
+            destination_counts.columns = [
+                "Destination IP",
+                "Packets"
+            ]
+
+            fig = px.bar(
+                destination_counts,
+                x="Destination IP",
+                y="Packets",
+                color="Packets",
+                color_continuous_scale=[
+                    "#E9D5FF",
+                    "#A855F7",
+                    "#6B21A8"
+                ],
+                text="Packets",
+                title="Top 10 Traffic Destinations"
+            )
+
+            fig.update_layout(
+                plot_bgcolor="#211832",
+                paper_bgcolor="#171126",
+                font_color="#F5EFFF",
+                coloraxis_showscale=False,
+                title_x=0.02
+            )
+
+            fig.update_traces(
+                textposition="outside",
+                marker_line_width=0
+            )
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
+
+
+            # --------------------------------------------------
+            # NETWORK TRAFFIC OVER TIME
+            # --------------------------------------------------
+
+            st.subheader("Network Traffic Over Time")
+
+            traffic_df = df.copy()
+
+            traffic_df["timestamp"] = pd.to_datetime(
+                traffic_df["timestamp"],
+                utc=True
+            )
+
+            traffic_df = traffic_df.sort_values("timestamp")
+
+            traffic_df["time_interval"] = (
+                traffic_df["timestamp"].dt.floor("1s")
+            )
+
+            traffic_over_time = (
+                traffic_df.groupby("time_interval")
+                .agg(
+                    packets=("packet_number", "count"),
+                    bytes_transferred=("packet_size", "sum")
+                )
+                .reset_index()
+            )
+
+            fig = px.line(
+                traffic_over_time,
+                x="time_interval",
+                y="packets",
+                markers=True,
+                title="Packet Volume Over Time",
+                labels={
+                    "time_interval": "Time (UTC)",
+                    "packets": "Packet Count"
+                }
+            )
+
+            fig.update_traces(
+                line=dict(color="#D946EF", width=3),
+                marker=dict(size=7)
+            )
+
+            fig.update_layout(
+                plot_bgcolor="#211832",
+                paper_bgcolor="#171126",
+                font=dict(color="#E9D5FF"),
+                title_x=0.02,
+                xaxis=dict(
+                    title="Time (UTC)",
+                    showgrid=True,
+                    gridcolor="#493365"
+                ),
+                yaxis=dict(
+                    title="Packet Count",
+                    showgrid=True,
+                    gridcolor="#493365",
+                    rangemode="tozero"
+                ),
+                hovermode="x unified"
+            )
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True,
+                key="traffic_over_time"
+            )
+
+
+            # --------------------------------------------------
+            # SOURCE-DESTINATION COMMUNICATION HEATMAP
+            # --------------------------------------------------
+
+            st.subheader("Source-to-Destination Communication")
+
+            communication_df = df.dropna(
+                subset=["source_ip", "destination_ip"]
+            )
+
+            if not communication_df.empty:
+
+                top_sources = (
+                    communication_df["source_ip"]
+                    .value_counts()
+                    .head(10)
+                    .index
+                )
+
+                top_destinations = (
+                    communication_df["destination_ip"]
+                    .value_counts()
+                    .head(10)
+                    .index
+                )
+
+                filtered_communication = communication_df[
+                    communication_df["source_ip"].isin(top_sources)
+                    & communication_df["destination_ip"].isin(top_destinations)
+                ]
+
+                communication_matrix = pd.crosstab(
+                    filtered_communication["source_ip"],
+                    filtered_communication["destination_ip"]
+                )
+
+                fig = px.imshow(
+                    communication_matrix,
+                    labels={
+                        "x": "Destination IP",
+                        "y": "Source IP",
+                        "color": "Packet Count"
+                    },
+                    color_continuous_scale=[
+                        "#291D40",
+                        "#A855F7",
+                        "#D946EF"
+                    ],
+                    aspect="auto",
+                    title="Network Communication Matrix"
+                )
+
+                fig.update_layout(
+                    plot_bgcolor="#211832",
+                    paper_bgcolor="#171126",
+                    font_color="#F5EFFF",
+                    title_x=0.02
+                )
+
+            else:
+                st.info(
+                    "No source-to-destination IP communication data available."
+                )
+
+            
+            # --------------------------------------------------
+            # NETWORK COMMUNICATION GRAPH
+            # --------------------------------------------------
+
+            st.subheader("Network Communication Graph")
+
+            graph_df = (
+                df.dropna(subset=["source_ip", "destination_ip"])
+                .groupby(["source_ip", "destination_ip"])
+                .size()
+                .reset_index(name="packets")
+                .sort_values("packets", ascending=False)
+                .head(20)
+            )
+
+            if not graph_df.empty:
+
+                # Collect IP addresses from observed traffic
+                nodes = sorted(set(
+                    graph_df["source_ip"].tolist()
+                    + graph_df["destination_ip"].tolist()
+                ))
+
+                # Arrange nodes in a circle
+                positions = {}
+
+                for index, node in enumerate(nodes):
+                    angle = (
+                        2 * math.pi * index / len(nodes)
+                    )
+
+                    positions[node] = (
+                        math.cos(angle),
+                        math.sin(angle)
+                    )
+
+                # Create communication edges
+                edge_x = []
+                edge_y = []
+
+                for _, edge in graph_df.iterrows():
+
+                    source = edge["source_ip"]
+                    destination = edge["destination_ip"]
+
+                    x0, y0 = positions[source]
+                    x1, y1 = positions[destination]
+
+                    edge_x.extend([x0, x1, None])
+                    edge_y.extend([y0, y1, None])
+
+                edge_trace = go.Scatter(
+                    x=edge_x,
+                    y=edge_y,
+                    mode="lines",
+                    line=dict(
+                        width=1.5,
+                        color="#A855F7"
+                    ),
+                    hoverinfo="skip"
+                )
+
+                # Create network nodes
+                node_x = [
+                    positions[node][0] for node in nodes
+                ]
+
+                node_y = [
+                    positions[node][1] for node in nodes
+                ]
+
+                packet_totals = {}
+
+                for node in nodes:
+                    packet_totals[node] = int(
+                        graph_df.loc[
+                            (graph_df["source_ip"] == node)
+                            | (graph_df["destination_ip"] == node),
+                            "packets"
+                        ].sum()
+                    )
+
+                node_trace = go.Scatter(
+                    x=node_x,
+                    y=node_y,
+                    mode="markers+text",
+                    text=nodes,
+                    textposition="top center",
+                    marker=dict(
+                        size=20,
+                        color="#D946EF",
+                        line=dict(
+                            color="#F5D0FE",
+                            width=2
+                        )
+                    ),
+                    customdata=[
+                        packet_totals[node] for node in nodes
+                    ],
+                    hovertemplate=(
+                        "IP: %{text}<br>"
+                        "Observed packet pairs: %{customdata}"
+                        "<extra></extra>"
+                    )
+                )
+
+                fig = go.Figure(
+                    data=[edge_trace, node_trace]
+                )
+
+                fig.update_layout(
+                    title="Observed Network Communications",
+                    plot_bgcolor="#171126",
+                    paper_bgcolor="#171126",
+                    font_color="#F5EFFF",
+                    showlegend=False,
+                    xaxis=dict(
+                        visible=False
+                    ),
+                    yaxis=dict(
+                        visible=False
+                    ),
+                    height=550,
+                    margin=dict(
+                        l=20,
+                        r=20,
+                        t=60,
+                        b=20
+                    )
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True,
+                    key="network_communication_graph"
+                )
+
+                st.caption(
+                    "Edges represent source-to-destination "
+                    "communication observed in the uploaded PCAP. "
+                    "Only the 20 most frequent IP pairs are shown."
+                )
+
+            else:
+                st.info(
+                    "No communication pairs available for visualization."
+                )
+
+            traffic_col1, traffic_col2 = st.columns(2)
+
+            traffic_col1.metric(
+                "Total Traffic",
+                f"{traffic_df['packet_size'].sum():,} bytes"
+            )
+
+            traffic_col2.metric(
+                "Average Packet Size",
+                f"{traffic_df['packet_size'].mean():.2f} bytes"
+            )
+
+
 
             # Download extracted packet data
             csv_data = df.to_csv(index=False).encode("utf-8")
