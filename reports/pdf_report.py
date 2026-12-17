@@ -238,6 +238,40 @@ def create_pdf_report(analysis, alerts):
             small_style,
         ))
 
+
+        # MITRE ATT&CK Mapping
+        mitre_info = alert.get("mitre")
+
+        if isinstance(mitre_info, dict):
+
+            story.append(Paragraph(
+                "<b>MITRE ATT&CK Mapping:</b>",
+                body_style,
+            ))
+
+            mitre_data = [
+                ["Tactic", safe_text(mitre_info.get("tactic"))],
+                ["Technique ID", safe_text(mitre_info.get("technique_id"))],
+                ["Technique Name", safe_text(mitre_info.get("technique_name"))],
+                ["Description", safe_text(mitre_info.get("description"))],
+            ]
+
+            mitre_table = Table(
+                mitre_data,
+                colWidths=[40 * mm, 125 * mm],
+            )
+
+            mitre_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F3E8FF")),
+                ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#6B21A8")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]))
+
+            story.append(mitre_table)
+            story.append(Spacer(1, 6))
+
         recommendation = RECOMMENDATIONS.get(
             alert.get("alert_type"),
             "Investigate the activity, validate the evidence, "
