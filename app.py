@@ -394,35 +394,97 @@ if uploaded_file is not None:
                         f"{alert['alert_type']} | "
                         f"{severity}"
                     ):
-                        st.write("**Risk Score:**", f"{int(alert['risk_score'])}/100")
-                        st.write("**Risk Level:**", alert["risk_level"])
-                        st.write("**Source IP:**", alert["source_ip"])
-                        st.write(
-                            "**Destination IP:**",
-                            alert["destination_ip"]
-                        )
-                        st.write(
-                            "**Description:**",
-                            alert["description"]
+
+                        # Risk information
+                        col1, col2 = st.columns(2)
+
+                        col1.metric(
+                            "Risk Score",
+                            f"{int(alert['risk_score'])}/100"
                         )
 
-                        st.write("**Evidence:**")
-                        st.json(alert["evidence"])
+                        col2.metric(
+                            "Risk Level",
+                            alert["risk_level"]
+                        )
+
+                        st.divider()
+
+                        # Network information
+                        st.markdown("### Network Information")
+
+                        col1, col2 = st.columns(2)
+
+                        col1.write(
+                            "**Source IP:** "
+                            + str(alert["source_ip"])
+                        )
+
+                        col2.write(
+                            "**Destination IP:** "
+                            + str(alert["destination_ip"])
+                        )
+
+                        st.markdown("### Alert Description")
+                        st.write(alert["description"])
+
+                        # Evidence
+                        st.markdown("### Investigation Evidence")
+
+                        evidence = alert["evidence"]
+
+                        if isinstance(evidence, dict):
+                            st.json(evidence)
+                        else:
+                            st.write(evidence)
 
                         # MITRE ATT&CK Mapping
                         mitre_info = alert.get("mitre")
 
-                        if isinstance(mitre_info, dict):
-                            st.divider()
-                            st.markdown("### MITRE ATT&CK Mapping")
+                        st.divider()
+                        st.markdown("### MITRE ATT&CK Mapping")
 
-                            st.write("**Tactic:**", mitre_info["tactic"])
-                            st.write("**Technique ID:**", mitre_info["technique_id"])
-                            st.write("**Technique Name:**", mitre_info["technique_name"])
-                            st.write("**Description:**", mitre_info["description"])
+                        if isinstance(mitre_info, dict):
+
+                            col1, col2 = st.columns(2)
+
+                            col1.write(
+                                "**Tactic:** "
+                                + str(mitre_info.get("tactic", "Unknown"))
+                            )
+
+                            col2.write(
+                                "**Technique ID:** "
+                                + str(mitre_info.get("technique_id", "Unknown"))
+                            )
+
+                            st.write(
+                                "**Technique Name:**",
+                                mitre_info.get("technique_name", "Unknown")
+                            )
+
+                            st.write(
+                                "**Description:**",
+                                mitre_info.get("description", "Unavailable")
+                            )
 
                         else:
-                            st.caption("No MITRE ATT&CK mapping available for this alert.")
+                            st.info(
+                                "No MITRE ATT&CK mapping is currently "
+                                "configured for this alert."
+                            )
+
+                        # Remediation guidance
+                        st.divider()
+                        st.markdown("### Recommended Investigation")
+
+                        st.write(
+                            "Review the source and destination IP addresses, "
+                            "validate the supporting evidence, and correlate "
+                            "the activity with other network events before "
+                            "deciding whether this is malicious."
+                        )
+
 
                 # Download security alerts
                 alert_csv = (
