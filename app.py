@@ -24,76 +24,98 @@ st.set_page_config(
 
 initialize_database()
 
-
 # --------------------------------------------------
-# CUSTOM PINK THEME
+# CUSTOM PURPLE SECURITY DASHBOARD THEME
 # --------------------------------------------------
 
 st.markdown("""
 <style>
-    /* Main application background */
     .stApp {
-        background-color: #FFF7FB;
-        color: #831843;
+        background-color: #171126;
+        color: #F5EFFF;
     }
 
-    /* Main headings */
-    h1, h2, h3 {
-        color: #831843 !important;
+    h1, h2, h3, h4 {
+        color: #F5EFFF !important;
     }
 
-    /* Metric cards */
+    p, label, .stMarkdown {
+        color: #D8CCE9;
+    }
+
+    [data-testid="stHeader"] {
+        background-color: #171126;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #211832;
+    }
+
     [data-testid="stMetric"] {
-        background-color: #FCE7F3;
-        border: 1px solid #F9A8D4;
+        background-color: #291D40;
+        border: 1px solid #493365;
         padding: 18px;
         border-radius: 12px;
     }
 
-    [data-testid="stMetricValue"] {
-        color: #BE185D;
+    [data-testid="stMetricLabel"] {
+        color: #C4B5FD;
     }
 
-    /* Buttons */
+    [data-testid="stMetricValue"] {
+        color: #E9D5FF;
+    }
+
+    /* Primary buttons - Pink */
     .stButton > button {
-        background-color: #DB2777;
-        color: white;
-        border: none;
+        background-color: #D946EF;
+        color: #FFFFFF;
+        border: 1px solid #E879F9;
         border-radius: 8px;
+        font-weight: 600;
     }
 
     .stButton > button:hover {
-        background-color: #831843;
-        color: white;
-        border: none;
+        background-color: #C026D3;
+        color: #FFFFFF;
+        border-color: #F0ABFC;
     }
 
-    /* Expanders */
+    /* Download buttons - Gold */
+    .stDownloadButton > button {
+        background-color: #FBBF24;
+        color: #24162E;
+        border: 1px solid #FCD34D;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+
+    .stDownloadButton > button:hover {
+        background-color: #F59E0B;
+        color: #24162E;
+    }
+
     [data-testid="stExpander"] {
-        background-color: #FFF0F6;
-        border: 1px solid #F9A8D4;
+        background-color: #211832;
+        border: 1px solid #493365;
         border-radius: 10px;
     }
 
-    /* Dataframes */
     [data-testid="stDataFrame"] {
-        border: 1px solid #F9A8D4;
+        border: 1px solid #493365;
         border-radius: 8px;
     }
 
-    /* Download buttons */
-    .stDownloadButton > button {
-        background-color: #BE185D;
-        color: white;
-        border-radius: 8px;
+    [data-testid="stSelectbox"],
+    [data-testid="stTextInput"],
+    [data-testid="stFileUploader"] {
+        color: #F5EFFF;
     }
 
-    /* Dividers */
     hr {
-        border-color: #F9A8D4;
+        border-color: #493365;
     }
 
-    /* Severity cards */
     .severity-card {
         padding: 18px;
         border-radius: 12px;
@@ -113,25 +135,24 @@ st.markdown("""
     }
 
     .severity-high {
-        background: #FEE2E2;
-        border-color: #F87171;
-        color: #991B1B;
+        background: #451A35;
+        border-color: #F472B6;
+        color: #FBCFE8;
     }
 
     .severity-medium {
-        background: #FEF3C7;
+        background: #422D16;
         border-color: #FBBF24;
-        color: #92400E;
+        color: #FDE68A;
     }
 
     .severity-low {
-        background: #DCFCE7;
-        border-color: #86EFAC;
-        color: #166534;
+        background: #183426;
+        border-color: #4ADE80;
+        color: #BBF7D0;
     }
 </style>
 """, unsafe_allow_html=True)
-
 
 # --------------------------------------------------
 # PAGE HEADER
@@ -363,7 +384,7 @@ if uploaded_file is not None:
 
                     severity_icon = {
                         "High": "🔴",
-                        "Medium": "🟠",
+                        "Medium": "🟡",
                         "Low": "🟢"
                     }.get(severity, "⚪")
 
