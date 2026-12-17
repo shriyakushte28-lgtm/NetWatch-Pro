@@ -966,19 +966,51 @@ if st.button("Start Network Discovery"):
         st.error(f"Network scan failed: {error}")
 
 
+
 devices = st.session_state.get("discovered_devices", [])
 
 if devices:
 
-    st.subheader("Discovered Devices")
+    st.subheader("Device Inventory")
 
     device_df = pd.DataFrame(devices)
 
+    total_devices = len(device_df)
+    active_devices = len(
+        device_df[device_df["status"] == "Up"]
+    )
+    known_vendors = device_df[
+        (device_df["vendor"] != "Unknown")
+        & (device_df["vendor"] != "Unavailable")
+    ]["vendor"].nunique()
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Total Devices", total_devices)
+    col2.metric("Active Devices", active_devices)
+    col3.metric("Identified Vendors", known_vendors)
+
     st.dataframe(
-        device_df,
+        device_df[
+            [
+                "ip_address",
+                "hostname",
+                "mac_address",
+                "vendor",
+                "status"
+            ]
+        ],
         use_container_width=True,
         hide_index=True
     )
+
+    st.download_button(
+        label="Download Device Inventory",
+        data=device_df.to_csv(index=False).encode("utf-8"),
+        file_name="netwatch_device_inventory.csv",
+        mime="text/csv"
+    )
+
 
 
 # Initially restrict port scanning to your own laptop.
