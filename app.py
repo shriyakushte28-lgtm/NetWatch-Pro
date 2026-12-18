@@ -500,7 +500,7 @@ if uploaded_file is not None:
 
                 # Download security alerts
                 alert_csv = (
-                    alert_df.to_csv(index=False).encode("utf-8")
+                    alert_df.to_csv(index=False).encode("utf-8-sig")
                 )
 
                 st.download_button(
@@ -926,7 +926,7 @@ if uploaded_file is not None:
 
 
             # Download extracted packet data
-            csv_data = df.to_csv(index=False).encode("utf-8")
+            csv_data = df.to_csv(index=False).encode("utf-8-sig")
 
             st.download_button(
                 label="Download Analysis as CSV",
@@ -1017,7 +1017,7 @@ if devices:
 
     st.download_button(
         label="Download Device Inventory",
-        data=device_df.to_csv(index=False).encode("utf-8"),
+        data=device_df.to_csv(index=False).encode("utf-8-sig"),
         file_name="netwatch_device_inventory.csv",
         mime="text/csv"
     )
