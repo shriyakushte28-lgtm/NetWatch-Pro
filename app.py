@@ -190,7 +190,17 @@ uploaded_file = st.file_uploader(
 if uploaded_file is not None:
 
     try:
+        # Validate file extension
+        if not uploaded_file.name.lower().endswith((".pcap", ".pcapng")):
+            st.error("Invalid file type. Please upload a .pcap or .pcapng file.")
+            st.stop()
+
         file_bytes = uploaded_file.getvalue()
+
+        # Validate empty files
+        if not file_bytes:
+            st.error("The uploaded file is empty. Please select a valid PCAP file.")
+            st.stop()
 
         with st.spinner("Analyzing network packets..."):
             df = analyze_pcap(file_bytes)
@@ -930,6 +940,7 @@ if uploaded_file is not None:
 
 else:
     st.info("Upload a PCAP file to begin network traffic analysis.")
+    st.caption("Supported formats: .pcap and .pcapng. Empty or unsupported files cannot be analyzed.")
     st.metric("Packets Analyzed", 0)
 
 
