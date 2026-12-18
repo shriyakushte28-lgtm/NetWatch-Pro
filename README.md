@@ -4,6 +4,13 @@
 
 NetWatch Pro is a Python-based network security monitoring and analysis application designed to analyze network traffic, identify suspicious activities, discover network devices, and generate security reports through an interactive Streamlit dashboard.
 
+
+## Live Demo
+
+**Try NetWatch Pro:** [Launch Live Application](https://shriyakushte28-lgtm-netwatch-pro-app-kszu62.streamlit.app/)
+
+Explore the network traffic analysis dashboard, upload PCAP/PCAPNG files, investigate security alerts, and generate security assessment reports.
+
 ## Features
 
 ### 1. Network Traffic Analysis
