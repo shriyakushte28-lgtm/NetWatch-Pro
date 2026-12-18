@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import math
 import hashlib
 import json
+import ipaddress
 
 from core.packet_analyzer import analyze_pcap
 from core.network_scanner import scan_network, scan_device_ports
@@ -965,8 +966,11 @@ target_network = st.text_input(
 if st.button("Start Network Discovery"):
 
     try:
+        # Validate network range before scanning
+        ipaddress.ip_network(target_network.strip(), strict=False)
+
         with st.spinner("Discovering network devices..."):
-            devices = scan_network(target_network)
+            devices = scan_network(target_network.strip())
 
         st.session_state["discovered_devices"] = devices
         st.session_state["port_results"] = None
