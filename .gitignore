@@ -12,3 +12,8 @@ database/*.db
 
 # Generated test reports
 test_*.pdf
+
+# Test and temporary files
+.pytest_cache/
+*.pcap
+*.pcapng
